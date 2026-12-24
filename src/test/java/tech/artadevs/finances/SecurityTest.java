@@ -327,8 +327,8 @@ class SecurityTest extends AbstractIntegrationTest {
 
     @Test
     void refusesHugeBodies() {
-        UserLoginRequestDto huge = new UserLoginRequestDto().setEmail("a@example.com").setPassword("a".repeat(5_000_000));
-        // The client sends it in parts, without its size. RequestLimitFilterTest has the other case
+        UserLoginRequestDto huge = new UserLoginRequestDto().setEmail("a@example.com").setPassword("a".repeat(100_000));
+        // In parts, without its size. If it were bigger, the API could hang up before the client ends sending it
         assertEquals(HttpStatus.BAD_REQUEST, status(HttpMethod.POST, "/auth/login", huge, new HttpHeaders()));
     }
 
