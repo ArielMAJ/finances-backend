@@ -1,11 +1,20 @@
-# --- Build: the dependencies have their own layer, so a change in the code doesn't download them again ---
-FROM maven:3.9.15-amazoncorretto-25-alpine AS builder
+# --- The pom.xml without its version, which changes in every release ---
+FROM maven:3.9.15-amazoncorretto-25-alpine AS pom
 
 WORKDIR /build
 
 COPY pom.xml ./
+RUN sed -i '/<artifactId>Finances</{n;s/<version>.*</<version>0</;}' pom.xml && grep -q '<version>0<' pom.xml
+
+# --- Build: the dependencies have their own layer, so neither the code nor the version download them again ---
+FROM maven:3.9.15-amazoncorretto-25-alpine AS builder
+
+WORKDIR /build
+
+COPY --from=pom /build/pom.xml ./
 RUN mvn -B -ntp dependency:go-offline
 
+COPY pom.xml ./
 COPY src ./src
 RUN mvn -B -ntp package -DskipTests \
     && cp target/*.jar application.jar \
