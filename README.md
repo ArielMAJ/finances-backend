@@ -42,6 +42,6 @@ Without a container for the API: `make up-database`, and then `make run`.
 2. What gets to `dev` runs CI again and opens a pull request to `main`, with the version that the commits ask for.
 3. `security.yml` looks for secrets and dangerous code, and attacks a copy of the API with OWASP ZAP. It also runs every
    week.
-4. Render deploys what gets to `main`.
-5. Publishing that version as a release on GitHub sends its image, for amd64 and arm64, to Docker Hub and Amazon ECR. A
-   registry without its secrets is left out.
+4. Render deploys what gets to `main`, and `publish-release.yml` publishes the version on GitHub, with its tag.
+5. The image of that version, for amd64 and arm64, goes to Docker Hub and Amazon ECR. A registry without its secrets is
+   left out.
