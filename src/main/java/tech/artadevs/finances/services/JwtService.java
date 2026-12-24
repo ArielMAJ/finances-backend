@@ -1,5 +1,17 @@
 package tech.artadevs.finances.services;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.UUID;
+import javax.crypto.Mac;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -18,6 +30,15 @@ import io.jsonwebtoken.security.Keys;
 
 @Service
 public class JwtService {
+    /** Changes with the password, so a new one ends every login that was made with the old one */
+    private static final String PASSWORD_CLAIM = "pwd";
+
+    /** The tokens of who logged out, until they would expire. In memory, so a restart forgets them */
+    private final Cache<String, Instant> revoked = Caffeine.newBuilder()
+            .maximumSize(100_000)
+            .expireAfter(Expiry.creating((String id, Instant until) -> Duration.between(Instant.now(), until)))
+            .build();
+
     @Value("${security.jwt.secret-key}")
     private String secretKey;
 
@@ -53,6 +74,8 @@ public class JwtService {
         return Jwts
                 .builder()
                 .claims(extraClaims)
+                .id(UUID.randomUUID().toString())
+                .claim(PASSWORD_CLAIM, fingerprint(userDetails))
                 .subject(userDetails.getUsername())
                 .issuedAt(new Date(System.currentTimeMillis()))
                 .expiration(new Date(System.currentTimeMillis() + expiration))
@@ -61,16 +84,32 @@ public class JwtService {
     }
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
-        final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
+        // An expired one, or with another signature, does not get past this line
+        final Claims claims = extractAllClaims(token);
+        final String fingerprint = claims.get(PASSWORD_CLAIM, String.class);
+        return userDetails.getUsername().equals(claims.getSubject())
+                && fingerprint != null
+                && MessageDigest.isEqual(fingerprint.getBytes(UTF_8), fingerprint(userDetails).getBytes(UTF_8))
+                && claims.getId() != null
+                && revoked.getIfPresent(claims.getId()) == null;
     }
 
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
+    /** From now on, the token no longer works */
+    public void revoke(String token) {
+        final Claims claims = extractAllClaims(token);
+        if (claims.getId() != null)
+            revoked.put(claims.getId(), claims.getExpiration().toInstant());
     }
 
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
+    private String fingerprint(UserDetails userDetails) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(getSignInKey());
+            byte[] hash = mac.doFinal(("password:" + userDetails.getPassword()).getBytes(UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(hash, 16));
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private Claims extractAllClaims(String token) {

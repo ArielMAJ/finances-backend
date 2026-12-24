@@ -5,12 +5,12 @@ import java.time.Duration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import tech.artadevs.finances.configs.SessionCookie;
@@ -43,7 +43,8 @@ public class AuthenticationController {
     public ResponseEntity<UserLoginResponseDto> authenticate(
             @Valid @RequestBody UserLoginRequestDto loginUserDto,
             HttpServletRequest request) {
-        User authenticatedUser = login(loginUserDto, request.getRemoteAddr());
+        User authenticatedUser = loginAttemptService.guard(loginUserDto.getEmail(), request.getRemoteAddr(),
+                () -> authenticationService.authenticate(loginUserDto));
 
         String jwtToken = jwtService.generateToken(authenticatedUser);
 
@@ -55,22 +56,16 @@ public class AuthenticationController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout() {
+    public ResponseEntity<Void> logout(HttpServletRequest request) {
+        SessionCookie.readToken(request).ifPresent(token -> {
+            try {
+                jwtService.revoke(token);
+            } catch (JwtException | IllegalArgumentException exception) {
+                // It already didn't work
+            }
+        });
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, SessionCookie.expired().toString())
                 .build();
-    }
-
-    private User login(UserLoginRequestDto loginUserDto, String address) {
-        String email = loginUserDto.getEmail();
-        loginAttemptService.checkAllowed(email, address);
-        try {
-            User user = authenticationService.authenticate(loginUserDto);
-            loginAttemptService.recordSuccess(email, address);
-            return user;
-        } catch (AuthenticationException exception) {
-            loginAttemptService.recordFailure(email, address);
-            throw exception;
-        }
     }
 }

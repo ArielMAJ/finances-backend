@@ -1,6 +1,7 @@
 package tech.artadevs.finances.configs;
 
 
+import java.util.Locale;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -24,6 +25,8 @@ public class ApplicationConfiguration {
     @Bean
     UserDetailsService userDetailsService() {
         return username -> userRepository.findByEmail(username)
+                // New emails are saved in lowercase, and some old ones are not
+                .or(() -> userRepository.findByEmail(username.toLowerCase(Locale.ROOT)))
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 

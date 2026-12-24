@@ -1,5 +1,6 @@
 package tech.artadevs.finances.configs;
 
+import org.springframework.http.HttpHeaders;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -17,6 +18,8 @@ public final class SessionCookie {
     /** With this prefix, browsers refuse the cookie if another subdomain tries to set it */
     public static final String NAME = "__Host-session";
 
+    private static final String BEARER = "Bearer ";
+
     private SessionCookie() {
     }
 
@@ -24,6 +27,14 @@ public final class SessionCookie {
         return Optional.ofNullable(WebUtils.getCookie(request, NAME))
                 .map(Cookie::getValue)
                 .filter(value -> !value.isBlank());
+    }
+
+    /** From the header, as other programs send it, or from the cookie */
+    public static Optional<String> readToken(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        return header != null && header.startsWith(BEARER)
+                ? Optional.of(header.substring(BEARER.length()))
+                : read(request);
     }
 
     public static ResponseCookie create(String token, Duration duration) {

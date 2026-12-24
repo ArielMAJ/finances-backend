@@ -1,5 +1,6 @@
 package tech.artadevs.finances.controllers;
 
+import tech.artadevs.finances.dtos.UserUpdateRequestDto;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -185,9 +186,9 @@ class UserControllerTest extends AbstractIntegrationTest {
 
     @Test
     void testUpdateCurrentUser() {
-        UserRegisterRequestDto updatedUser = new UserRegisterRequestDto()
+        UserUpdateRequestDto updatedUser = new UserUpdateRequestDto()
                 .setEmail(userEmail)
-                .setPassword(userPassword)
+                .setCurrentPassword(userPassword)
                 .setName("Updated User")
                 .setAccountNumber(accountNumber)
                 .setAge(age + 10);
@@ -195,7 +196,7 @@ class UserControllerTest extends AbstractIntegrationTest {
         headers = new HttpHeaders();
         headers.set("Authorization", "Bearer " + loginAndGetToken(userEmail, userPassword));
 
-        HttpEntity<UserRegisterRequestDto> entity = new HttpEntity<>(updatedUser, headers);
+        HttpEntity<UserUpdateRequestDto> entity = new HttpEntity<>(updatedUser, headers);
         ResponseEntity<UserResponseDto> update_response = restTemplate.exchange("/user/me", HttpMethod.PUT,
                 entity, UserResponseDto.class);
 
@@ -209,7 +210,7 @@ class UserControllerTest extends AbstractIntegrationTest {
     @Test
     void testDeleteCurrentUser() {
         ResponseEntity<Void> delete_response = restTemplate.exchange("/user/me", HttpMethod.DELETE,
-                new HttpEntity<>(headers),
+                new HttpEntity<>(Map.of("currentPassword", userPassword), headers),
                 Void.class);
 
         assertEquals(HttpStatus.NO_CONTENT, delete_response.getStatusCode());

@@ -17,6 +17,9 @@ public interface FinancialTransactionRepository extends JpaRepository<FinancialT
     @Query("SELECT ft FROM FinancialTransaction ft WHERE ft.id = :id AND ft.user = :user AND ft.deletedAt IS NULL")
     Optional<FinancialTransaction> findByIdAndUser(Long id, User user);
 
+    /** Also the deleted ones, as they stay in the database */
+    long countByUser(User user);
+
     @Query("SELECT SUM(ft.value) FROM FinancialTransaction ft WHERE ft.user = :user AND ft.deletedAt IS NULL")
     Double getUserTransactionsTotalValue(User user);
 }

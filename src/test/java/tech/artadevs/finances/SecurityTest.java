@@ -1,5 +1,7 @@
 package tech.artadevs.finances;
 
+import java.util.stream.IntStream;
+import tech.artadevs.finances.dtos.UserUpdateRequestDto;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -226,5 +228,125 @@ class SecurityTest extends AbstractIntegrationTest {
         // The client of Java only sends this header when a system property allows it, so it goes through a raw socket
         return RawHttp.get(restTemplate.getRootUri(), "/health", Map.of("Origin", origin))
                 .get("access-control-allow-origin");
+    }
+
+    private UserUpdateRequestDto changes(String email, Long accountNumber, String currentPassword) {
+        return new UserUpdateRequestDto()
+                .setEmail(email)
+                .setName("Example User")
+                .setAccountNumber(accountNumber)
+                .setAge(26)
+                .setCurrentPassword(currentPassword);
+    }
+
+    @Test
+    void anOldTokenDoesNotOpenTheAccountOfWhoTookTheEmail() {
+        HttpHeaders old = authenticate("first@example.com");
+        assertEquals(HttpStatus.OK,
+                status(HttpMethod.PUT, "/user/me", changes("moved@example.com", 1L, PASSWORD), old));
+        signUp("first@example.com", 3L);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, status(HttpMethod.GET, "/user/me", null, old));
+    }
+
+    @Test
+    void aNewPasswordEndsTheOtherLogins() {
+        HttpHeaders stolen = authenticate("first@example.com");
+        UserUpdateRequestDto update = changes("first@example.com", 1L, PASSWORD).setNewPassword("another password");
+        ResponseEntity<String> response = restTemplate.exchange("/user/me", HttpMethod.PUT,
+                new HttpEntity<>(update, authenticate("first@example.com")), String.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+
+        assertEquals(HttpStatus.UNAUTHORIZED, status(HttpMethod.GET, "/user/me", null, stolen));
+        // Who changed it goes on, with the new cookie
+        HttpHeaders renewed = new HttpHeaders();
+        renewed.add(HttpHeaders.COOKIE, response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0]);
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, "/user/me", null, renewed));
+    }
+
+    @Test
+    void aTokenDoesNotWorkAfterTheLogout() {
+        HttpHeaders headers = authenticate("first@example.com");
+        assertEquals(HttpStatus.NO_CONTENT, status(HttpMethod.POST, "/auth/logout", null, headers));
+        assertEquals(HttpStatus.UNAUTHORIZED, status(HttpMethod.GET, "/user/me", null, headers));
+    }
+
+    @Test
+    void asksForThePasswordBeforeChangingOrDeletingTheAccount() {
+        HttpHeaders headers = authenticate("first@example.com");
+        assertEquals(HttpStatus.BAD_REQUEST,
+                status(HttpMethod.PUT, "/user/me", changes("first@example.com", 1L, "wrong password"), headers));
+        assertEquals(HttpStatus.BAD_REQUEST,
+                status(HttpMethod.DELETE, "/user/me", Map.of("currentPassword", "wrong password"), headers));
+        assertEquals(HttpStatus.BAD_REQUEST, status(HttpMethod.DELETE, "/user/me", null, headers));
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, "/user/me", null, headers));
+    }
+
+    @Test
+    void refusesValuesThatWouldBreakTheTotal() {
+        HttpHeaders headers = authenticate("first@example.com");
+        for (Object value : new Object[] { "NaN", "Infinity", "-Infinity", 1e308, -1e12 }) {
+            assertEquals(HttpStatus.BAD_REQUEST,
+                    status(HttpMethod.POST, TRANSACTIONS, Map.of("value", value), headers), value.toString());
+        }
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, TRANSACTIONS + "/total", null, headers));
+    }
+
+    @Test
+    void refusesTextsThatTheDatabaseCannotKeep() {
+        UserRegisterRequestDto user = new UserRegisterRequestDto()
+                .setEmail("control@example.com").setPassword(PASSWORD).setName("a\u0000b").setAccountNumber(3L)
+                .setAge(26);
+        assertEquals(HttpStatus.BAD_REQUEST, status(HttpMethod.POST, "/user/signup", user, new HttpHeaders()));
+        user.setName("Example").setEmail("a".repeat(60) + "@" + "b".repeat(60) + ".com");
+        assertEquals(HttpStatus.BAD_REQUEST, status(HttpMethod.POST, "/user/signup", user, new HttpHeaders()));
+    }
+
+    @Test
+    void theSameEmailInCapitalsIsNotAnotherAccount() {
+        UserRegisterRequestDto user = new UserRegisterRequestDto()
+                .setEmail("FIRST@Example.com").setPassword(PASSWORD).setName("Example User").setAccountNumber(3L)
+                .setAge(26);
+        assertEquals(HttpStatus.CONFLICT, status(HttpMethod.POST, "/user/signup", user, new HttpHeaders()));
+        assertEquals(HttpStatus.OK,
+                login("First@Example.com", PASSWORD, UserLoginResponseDto.class).getStatusCode());
+    }
+
+    @Test
+    void aHeaderWithAnotherAddressDoesNotGetPastTheLoginLimit() {
+        signUp("spoofed@example.com", 3L);
+        UserLoginRequestDto guess = new UserLoginRequestDto().setEmail("spoofed@example.com").setPassword("wrong one");
+        HttpStatus last = null;
+        for (int i = 0; i < 11; i++) {
+            HttpHeaders headers = new HttpHeaders();
+            headers.add("X-Forwarded-For", "9.9.9." + i);
+            last = status(HttpMethod.POST, "/auth/login", guess, headers);
+        }
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, last);
+    }
+
+    @Test
+    void refusesHugeBodies() {
+        UserLoginRequestDto huge = new UserLoginRequestDto().setEmail("a@example.com").setPassword("a".repeat(5_000_000));
+        // The client sends it in parts, without its size. RequestLimitFilterTest has the other case
+        assertEquals(HttpStatus.BAD_REQUEST, status(HttpMethod.POST, "/auth/login", huge, new HttpHeaders()));
+    }
+
+    @Test
+    void keepsTheLimitOfTransactionsWithSimultaneousRequests() {
+        HttpHeaders headers = authenticate("first@example.com");
+        long saved = IntStream.range(0, 25).parallel()
+                .filter(i -> status(HttpMethod.POST, TRANSACTIONS, Map.of("value", 1), headers) == HttpStatus.OK)
+                .count();
+
+        assertEquals(10, saved);
+        assertEquals(10, transactionRepository.count());
+    }
+
+    @Test
+    void doesNotSayHowItLooksForAnAddress() {
+        ResponseEntity<ApiErrorDto> response = restTemplate.exchange("/nothing-here", HttpMethod.GET,
+                new HttpEntity<>(authenticate("first@example.com")), ApiErrorDto.class);
+        assertEquals("Not found.", response.getBody().getDetail());
     }
 }

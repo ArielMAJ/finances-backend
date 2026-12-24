@@ -1,6 +1,10 @@
 
 package tech.artadevs.finances.services;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.Transactional;
+import tech.artadevs.finances.exception.ResourceConflictException;
+import tech.artadevs.finances.repositories.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Date;
@@ -30,8 +34,20 @@ public class FinancialTransactionService {
     @Autowired
     private FinancialTransactionRepository financialTransactionRepository;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    @Value("${limits.transactions-per-account}")
+    private int maxTransactions;
+
+    @Transactional
     public FinancialTransactionResponseDto create(FinancialTransactionRequestDto financialTransactionRequest) {
         User currentUser = authenticationService.getCurrentUser();
+
+        // One at a time for each account, or many at once would all pass the check
+        userRepository.findByIdAndLock(currentUser.getId());
+        if (financialTransactionRepository.countByUser(currentUser) >= maxTransactions)
+            throw new ResourceConflictException("You reached the limit of " + maxTransactions + " transactions.");
 
         FinancialTransaction newFinancialTransaction = new FinancialTransaction()
                 .setValue(financialTransactionRequest.getValue())

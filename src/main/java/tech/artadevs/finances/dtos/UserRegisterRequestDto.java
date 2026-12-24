@@ -1,5 +1,6 @@
 package tech.artadevs.finances.dtos;
 
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
@@ -14,6 +15,7 @@ import lombok.Data;
 public class UserRegisterRequestDto {
 	@NotBlank(message = "The full name is required.")
 	@Size(min = 2, max = 100, message = "The length of full name must be between 2 and 100 characters.")
+	@Pattern(regexp = "\\P{Cntrl}*", message = "The full name has characters that are not allowed.")
 	private String name;
 
 	@NotNull(message = "The age is required.")
@@ -22,11 +24,13 @@ public class UserRegisterRequestDto {
 	private Integer age;
 
 	@NotBlank(message = "The email address is required.")
+	@Size(max = 100, message = "The length of email must be at most 100 characters.")
 	@Email(message = "The email address is invalid.", flags = { Flag.CASE_INSENSITIVE })
 	private String email;
 
 	@NotNull(message = "The account number is required.")
 	@Min(value = 1, message = "Account number should be greater than zero.")
+	@Max(value = 999_999_999_999_999L, message = "Account number should have at most 15 digits.")
 	private Long accountNumber;
 
 	@NotBlank(message = "The password is required.")
