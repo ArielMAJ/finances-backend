@@ -1,0 +1,83 @@
+name: Probe
+on:
+  push:
+    branches: [probe/production]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [finances-backend, finances-frontend, github-user-data-visualization, arielmaj.github.io]
+    steps:
+      - run: git clone -q https://github.com/ArielMAJ/${{ matrix.repo }} code
+      - name: gitleaks
+        if: always()
+        run: docker run --rm -v $PWD/code:/code zricethezav/gitleaks:latest git /code --redact --no-banner -v 2>&1 | grep -vE "^(Fingerprint|Entropy|Author|Email|Date)" | tail -80
+      - name: semgrep
+        if: always()
+        run: docker run --rm -v $PWD/code:/src semgrep/semgrep semgrep scan -q --config p/owasp-top-ten --config p/security-audit --config p/secrets --config p/java --config p/typescript --config p/python --config p/dockerfile --config p/github-actions --metrics off 2>&1 | tail -150
+      - name: trivy
+        if: always()
+        run: docker run --rm -v $PWD/code:/code aquasec/trivy:latest fs -q --scanners vuln,misconfig,secret /code 2>&1 | tail -80
+  dynamic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      POSTGRES_DATABASE: finances
+      POSTGRES_USER: finances
+      POSTGRES_PASSWORD: only-for-this-run
+      POSTGRES_PORT: 5432
+      POSTGRES_CREATE_DROP: update
+      JWT_EXPIRATION_TIME: 3600000
+      CORS_ALLOWED_ORIGINS: http://localhost:4200
+      SWAGGER_ENABLED: "true"
+    steps:
+      - run: |
+          git clone -q https://github.com/ArielMAJ/finances-backend back
+          git clone -q https://github.com/ArielMAJ/finances-frontend front
+          export SECRET_KEY=$(openssl rand -hex 32)
+          docker compose --project-directory back up --build -d >/dev/null 2>&1
+          docker compose --project-directory front up --build --wait -d >/dev/null 2>&1
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:8080/health
+      - name: Attacks by hand
+        if: always()
+        run: |
+          B=http://localhost:8080; J='Content-Type: application/json'
+          su(){ curl -s -H "$J" $B/user/signup -d "{\"name\":\"$1\",\"age\":30,\"email\":\"$2\",\"accountNumber\":$3,\"password\":\"password-one\"}"; echo; }
+          lg(){ curl -s -H "$J" $B/auth/login -d "{\"email\":\"$1\",\"password\":\"$2\"}" | jq -r .token; }
+          su Ana ana@x.com 1; A=$(lg ana@x.com password-one)
+          echo "## old token after password change"; curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "$J" -H "Authorization: Bearer $A" $B/user/me -d '{"name":"Ana","age":30,"email":"ana2@x.com","accountNumber":1,"password":"password-two"}'
+          su Bia ana@x.com 2; echo "## token of Ana after Bia took her old email"; curl -s -H "Authorization: Bearer $A" $B/user/me; echo
+          echo "## token after logout"; T=$(lg ana@x.com password-one); curl -s -X POST -H "Authorization: Bearer $T" -H "Cookie: __Host-session=$T" $B/auth/logout; curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $T" $B/user/me
+          H="Authorization: Bearer $T"
+          for v in '"NaN"' '"Infinity"' 1e308 1e308 '"1e5"' '[1]' ; do echo "## value $v"; curl -s -w ' %{http_code}\n' -H "$J" -H "$H" $B/user/me/transactions -d "{\"value\":$v,\"description\":\"<img src=x onerror=alert(1)>\"}"; done
+          echo "## total"; curl -s -w ' %{http_code}\n' -H "$H" $B/user/me/transactions/total
+          echo "## same email in capitals"; su Cap ANA@X.COM 3
+          echo "## email too long"; su Long "$(printf 'a%.0s' $(seq 60))@$(printf 'b%.0s' $(seq 60)).com" 4
+          echo "## null byte"; curl -s -w ' %{http_code}\n' -H "$J" $B/user/signup -d '{"name":"a\u0000b","age":30,"email":"n@x.com","accountNumber":5,"password":"password-one"}'
+          echo "## simultaneous sign ups"; for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" $B/user/signup -d '{"name":"Race","age":30,"email":"race@x.com","accountNumber":77,"password":"password-one"}' & done; wait; echo
+          echo "## body of 30 MB"; head -c 30000000 /dev/zero | tr '\0' 'a' > big; (printf '{"email":"a@b.com","password":"'; cat big; printf '"}') > big.json; curl -s -w ' %{http_code} %{time_total}\n' -H "$J" --data-binary @big.json $B/auth/login
+          echo "## 60 sign ups in a row"; for i in $(seq 60); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" $B/user/signup -d "{\"name\":\"Bot\",\"age\":30,\"email\":\"bot$i@x.com\",\"accountNumber\":$((1000+i)),\"password\":\"password-one\"}"; done; echo
+          echo "## none algorithm"; P=$(printf '{"sub":"ana@x.com","exp":9999999999}' | base64 -w0 | tr -d =); curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $(printf '{"alg":"none"}' | base64 -w0 | tr -d =).$P." $B/user/me
+          echo "## spoofed address and login limit"; for i in $(seq 14); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" -H "X-Forwarded-For: 9.9.9.$i" $B/auth/login -d '{"email":"bot1@x.com","password":"wrong"}'; done; echo
+          echo "## wrong types, odd paths"; for p in '/user/me/transactions/999999999999999999999' '/..%2f..%2fetc/passwd' '/user/me;x=1' '/actuator' '/actuator/env' '/h2-console' '/user/me/' '//user/me'; do curl -s --path-as-is -w " %{http_code} $p\n" -H "$H" "$B$p" | cut -c1-200; done
+          curl -s -w ' %{http_code}\n' -X TRACE $B/; curl -s -w ' %{http_code}\n' -H 'Content-Type: text/plain' $B/auth/login -d '{"email":"a@b.com","password":"x"}'; curl -s -w ' %{http_code}\n' -H 'Content-Type: application/xml' $B/auth/login -d '<a/>'
+          docker compose --project-directory back logs backend 2>&1 | grep -iE "ERROR|Exception" | cut -c1-220 | sort | uniq -c | sort -rn | head -20
+      - name: ZAP on the API
+        if: always()
+        run: |
+          mkdir -p zap; chmod 777 zap
+          curl -s -H 'Content-Type: application/json' localhost:8080/user/signup -d '{"name":"Zap","age":30,"email":"zap@x.com","accountNumber":99999,"password":"password-one"}' >/dev/null
+          T=$(curl -s -H 'Content-Type: application/json' localhost:8080/auth/login -d '{"email":"zap@x.com","password":"password-one"}' | jq -r .token)
+          curl -s localhost:8080/api-docs | head -c 300; echo
+          docker run --rm --network host -v $PWD/zap:/zap/wrk zaproxy/zap-stable zap-api-scan.py -t http://localhost:8080/api-docs -f openapi -I -T 12 -z "-config replacer.full_list(0).description=a -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=Bearer\ $T" 2>&1 | grep -vE "^PASS" | tail -80
+      - name: ZAP on the website
+        if: always()
+        run: docker run --rm --network host zaproxy/zap-stable zap-full-scan.py -t http://localhost:4200 -j -I -m 3 -T 12 2>&1 | grep -vE "^PASS" | tail -50
+      - name: Nuclei
+        if: always()
+        run: docker run --rm --network host projectdiscovery/nuclei:latest -u http://localhost:8080 -u http://localhost:4200 -severity info,low,medium,high,critical -nc -silent -timeout 5 2>&1 | tail -40
