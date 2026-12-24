@@ -1,10 +1,17 @@
 name: CD
 
-# Publishing a release on GitHub publishes the image of its version
+# Publishing a release on GitHub publishes the image of its version. For the ones that publish-release.yml publishes, it
+# starts this by itself
 on:
   release:
     types:
       - published
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag of the release"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -40,7 +47,7 @@ jobs:
     uses: ./.github/workflows/_publish-image.yml
     with:
       registry: ${{ matrix.registry }}
-      version: ${{ github.event.release.tag_name }}
+      version: ${{ inputs.version || github.event.release.tag_name }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
