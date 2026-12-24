@@ -2,9 +2,7 @@ package tech.artadevs.finances.configs;
 
 import java.io.IOException;
 
-import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -21,8 +19,10 @@ import tech.artadevs.finances.services.JwtService;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
-    private final HandlerExceptionResolver handlerExceptionResolver;
 
+    private static final String BEARER = "Bearer ";
+
+    private final HandlerExceptionResolver handlerExceptionResolver;
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
 
@@ -37,50 +37,37 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(
-            @NonNull HttpServletRequest request,
-            @NonNull HttpServletResponse response,
-            @NonNull FilterChain filterChain) throws ServletException, IOException {
-        final String authHeader = request.getHeader("Authorization");
-
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        try {
-            authenticationProcess(request, response, filterChain, authHeader);
-        } catch (Exception exception) {
-            handlerExceptionResolver.resolveException(request, response, null, exception);
-        }
-    }
-
-    private void authenticationProcess(
             HttpServletRequest request,
             HttpServletResponse response,
-            FilterChain filterChain,
-            final String authHeader) throws IOException, ServletException {
-        final String jwt = authHeader.substring(7);
-        final String userEmail = jwtService.extractUsername(jwt);
+            FilterChain filterChain) throws ServletException, IOException {
 
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (userEmail != null && authentication == null)
-            processUserDetails(request, jwt, userEmail);
+        final String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith(BEARER)) {
+            try {
+                authenticate(request, authHeader.substring(BEARER.length()));
+            } catch (RuntimeException exception) {
+                handlerExceptionResolver.resolveException(request, response, null, exception);
+                return;
+            }
+        }
 
         filterChain.doFilter(request, response);
     }
 
-    private void processUserDetails(HttpServletRequest request, final String jwt, final String userEmail) {
-        UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
+    private void authenticate(HttpServletRequest request, String jwt) {
+        final String userEmail = jwtService.extractUsername(jwt);
+        if (userEmail == null || SecurityContextHolder.getContext().getAuthentication() != null)
+            return;
 
-        if (!jwtService.isTokenValid(jwt, userDetails))
+        UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
+        // A token outlives the account, so a deleted or disabled one is refused here
+        if (!userDetails.isEnabled() || !jwtService.isTokenValid(jwt, userDetails))
             return;
 
         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                 userDetails,
                 null,
                 userDetails.getAuthorities());
-
         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
         SecurityContextHolder.getContext().setAuthentication(authToken);
     }

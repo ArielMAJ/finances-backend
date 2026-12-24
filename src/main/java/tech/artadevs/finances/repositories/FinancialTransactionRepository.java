@@ -11,9 +11,10 @@ import tech.artadevs.finances.models.FinancialTransaction;
 import tech.artadevs.finances.models.User;
 
 public interface FinancialTransactionRepository extends JpaRepository<FinancialTransaction, Long> {
-    @Query("SELECT ft FROM FinancialTransaction ft WHERE ft.user = :user AND ft.deletedAt IS NULL")
+    @Query("SELECT ft FROM FinancialTransaction ft WHERE ft.user = :user AND ft.deletedAt IS NULL ORDER BY ft.createdAt DESC")
     List<FinancialTransaction> findByUser(User user);
 
+    @Query("SELECT ft FROM FinancialTransaction ft WHERE ft.id = :id AND ft.user = :user AND ft.deletedAt IS NULL")
     Optional<FinancialTransaction> findByIdAndUser(Long id, User user);
 
     @Query("SELECT SUM(ft.value) FROM FinancialTransaction ft WHERE ft.user = :user AND ft.deletedAt IS NULL")
