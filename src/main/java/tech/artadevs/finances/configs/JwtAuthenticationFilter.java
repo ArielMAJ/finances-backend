@@ -3,6 +3,7 @@ package tech.artadevs.finances.configs;
 import java.io.IOException;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,9 +51,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 handlerExceptionResolver.resolveException(request, response, null, exception);
                 return;
             }
+        } else {
+            SessionCookie.read(request).ifPresent(token -> authenticateWithCookie(request, token));
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Browsers send the cookie by themselves, so one that no longer works can't get in the way of a new login */
+    private void authenticateWithCookie(HttpServletRequest request, String jwt) {
+        try {
+            authenticate(request, jwt);
+        } catch (JwtException | AuthenticationException | IllegalArgumentException exception) {
+            logger.debug("Ignored the cookie of a login that is not valid");
+        }
     }
 
     private void authenticate(HttpServletRequest request, String jwt) {
