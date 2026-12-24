@@ -1,5 +1,5 @@
 # --- Build: the dependencies have their own layer, so a change in the code doesn't download them again ---
-FROM maven:3.9.15-amazoncorretto-25-alpine AS builder
+FROM maven:3.10.2-amazoncorretto-27-alpine AS builder
 
 WORKDIR /build
 
