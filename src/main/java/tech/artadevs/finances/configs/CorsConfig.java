@@ -14,6 +14,10 @@ public class CorsConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource(@Value("${cors.allowed-origins}") List<String> allowedOrigins) {
+        // With the cookie of the login, this would let any website act as who visits it
+        if (allowedOrigins.stream().anyMatch(origin -> origin.trim().equals("*")))
+            throw new IllegalStateException("CORS_ALLOWED_ORIGINS must name each website, and not allow all of them.");
+
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(allowedOrigins.stream().map(String::trim).toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));

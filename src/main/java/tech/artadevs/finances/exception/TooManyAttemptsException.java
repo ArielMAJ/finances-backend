@@ -6,7 +6,11 @@ public class TooManyAttemptsException extends RuntimeException {
     private final Duration retryAfter;
 
     public TooManyAttemptsException(Duration retryAfter) {
-        super("Too many failed login attempts. Try again later.");
+        this("Too many failed login attempts. Try again later.", retryAfter);
+    }
+
+    public TooManyAttemptsException(String message, Duration retryAfter) {
+        super(message);
         this.retryAfter = retryAfter;
     }
 

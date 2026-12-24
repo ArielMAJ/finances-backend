@@ -1,5 +1,7 @@
 package tech.artadevs.finances.services;
 
+import java.util.function.Supplier;
+import org.springframework.security.core.AuthenticationException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -27,6 +29,19 @@ public class LoginAttemptService {
             .expireAfterWrite(WINDOW)
             .maximumSize(100_000)
             .build();
+
+    /** Runs something that checks a password, and counts it when the password is wrong */
+    public <T> T guard(String email, String address, Supplier<T> check) {
+        checkAllowed(email, address);
+        try {
+            T result = check.get();
+            recordSuccess(email, address);
+            return result;
+        } catch (AuthenticationException exception) {
+            recordFailure(email, address);
+            throw exception;
+        }
+    }
 
     public void checkAllowed(String email, String address) {
         if (count(accountKey(email, address)) >= MAX_FAILURES_BY_ACCOUNT
