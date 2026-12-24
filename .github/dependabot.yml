@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: maven
     directory: /
     target-branch: dev
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     commit-message: { prefix: "build(deps)" }
     groups:
       maven:
@@ -13,13 +13,17 @@ updates:
   - package-ecosystem: docker
     directory: /
     target-branch: dev
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     commit-message: { prefix: "build(deps)" }
+    # Their versions follow Java, which only changes from one LTS to the next, by hand
+    ignore:
+      - dependency-name: maven
+      - dependency-name: amazoncorretto
 
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     commit-message: { prefix: "ci(deps)" }
     groups:
       actions:
