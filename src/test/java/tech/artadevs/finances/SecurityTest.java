@@ -131,12 +131,14 @@ class SecurityTest extends AbstractIntegrationTest {
 
     @Test
     void blocksTheLoginAfterTooManyFailures() {
+        // Not one of the others, as the tests share the count
+        signUp("blocked@example.com", 3L);
         for (int i = 0; i < 10; i++) {
             assertEquals(HttpStatus.UNAUTHORIZED,
-                    login("first@example.com", "wrong password", ApiErrorDto.class).getStatusCode());
+                    login("blocked@example.com", "wrong password", ApiErrorDto.class).getStatusCode());
         }
 
-        ResponseEntity<ApiErrorDto> blocked = login("first@example.com", PASSWORD, ApiErrorDto.class);
+        ResponseEntity<ApiErrorDto> blocked = login("blocked@example.com", PASSWORD, ApiErrorDto.class);
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatusCode());
         assertEquals("900", blocked.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
 
