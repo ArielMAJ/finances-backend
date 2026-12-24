@@ -16,9 +16,9 @@ LATEST=$( {
 } | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
 IFS=. read -r MAJOR MINOR PATCH <<<"${LATEST:-0.0.0}"
 
-if git log --no-merges --format='%s%n%b' $RANGE | grep -qE '^([a-z]+(\(.+\))?!:|BREAKING[ -]CHANGE:)'; then
+if grep -qE '^([a-z]+(\(.+\))?!:|BREAKING[ -]CHANGE:)' <<<"$(git log --no-merges --format='%s%n%b' $RANGE)"; then
   VERSION="$((MAJOR + 1)).0.0"
-elif git log --no-merges --format=%s $RANGE | grep -qiE '^feat(\(.+\))?:'; then
+elif grep -qiE '^feat(\(.+\))?:' <<<"$(git log --no-merges --format=%s $RANGE)"; then
   VERSION="$MAJOR.$((MINOR + 1)).0"
 else
   VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
