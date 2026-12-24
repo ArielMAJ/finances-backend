@@ -5,24 +5,26 @@ on:
 permissions:
   contents: read
 jobs:
-  static:
+  live:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
-      fail-fast: false
+      max-parallel: 1
       matrix:
-        repo: [finances-backend, finances-frontend, github-user-data-visualization, arielmaj.github.io]
+        visitor: [first, second]
     steps:
-      - run: git clone -q https://github.com/ArielMAJ/${{ matrix.repo }} code
-      - name: gitleaks
-        if: always()
-        run: docker run --rm -v $PWD/code:/code zricethezav/gitleaks:latest git /code --redact --no-banner -v 2>&1 | grep -vE "^(Fingerprint|Entropy|Author|Email|Date)" | tail -80
-      - name: semgrep
-        if: always()
-        run: docker run --rm -v $PWD/code:/src semgrep/semgrep semgrep scan -q --config p/owasp-top-ten --config p/security-audit --config p/secrets --config p/java --config p/typescript --config p/python --config p/dockerfile --config p/github-actions --metrics off 2>&1 | tail -150
-      - name: trivy
-        if: always()
-        run: docker run --rm -v $PWD/code:/code aquasec/trivy:latest fs -q --scanners vuln,misconfig,secret /code 2>&1 | tail -80
+      - run: |
+          B=https://back.finances.artadevs.tech; J='Content-Type: application/json'
+          curl -fsS --retry 30 --retry-delay 5 --retry-all-errors $B/health; echo
+          echo "## logout by GET"; curl -s -w ' %{http_code}\n' $B/auth/logout
+          E="nobody-${{ github.run_id }}@example.com"
+          echo "## login limit with invented addresses, visitor ${{ matrix.visitor }}"
+          for i in $(seq 13); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" -H "X-Forwarded-For: 9.9.9.$i" -H "X-Real-IP: 9.9.9.$i" -H "CF-Connecting-IP: 9.9.9.$i" -H "True-Client-IP: 9.9.9.$i" -H "Forwarded: for=9.9.9.$i" $B/auth/login -d "{\"email\":\"$E\",\"password\":\"wrong-password\"}"; done; echo
+          echo "## through Render's own address"
+          for i in $(seq 3); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" -H "X-Forwarded-For: 8.9.9.$i" https://finances-backend-swp5.onrender.com/auth/login -d "{\"email\":\"$E\",\"password\":\"wrong-password\"}"; done; echo
+          echo "## headers"; curl -s -D - -o /dev/null $B/user/me
+          echo "## hidden"; for p in /api-docs /swagger-ui/index.html /actuator/env; do curl -s -o /dev/null -w "%{http_code} $p\n" $B$p; done
+          echo "## gh-viz"; for u in ${GH:-https://github-user-data-visualization.vercel.app}; do curl -s -D - -o /dev/null $u/health; for p in /docs /openapi.json /users/arielmaj; do curl -s -o /dev/null -w "%{http_code} $p\n" $u$p; done; done
   dynamic:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -50,7 +52,7 @@ jobs:
           su(){ curl -s -H "$J" $B/user/signup -d "{\"name\":\"$1\",\"age\":30,\"email\":\"$2\",\"accountNumber\":$3,\"password\":\"password-one\"}"; echo; }
           lg(){ curl -s -H "$J" $B/auth/login -d "{\"email\":\"$1\",\"password\":\"$2\"}" | jq -r .token; }
           su Ana ana@x.com 1; A=$(lg ana@x.com password-one)
-          echo "## old token after password change"; curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "$J" -H "Authorization: Bearer $A" $B/user/me -d '{"name":"Ana","age":30,"email":"ana2@x.com","accountNumber":1,"password":"password-two"}'
+          echo "## old token after password change"; curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "$J" -H "Authorization: Bearer $A" $B/user/me -d '{"name":"Ana","age":30,"email":"ana2@x.com","accountNumber":1,"currentPassword":"password-one","newPassword":"password-two"}'
           su Bia ana@x.com 2; echo "## token of Ana after Bia took her old email"; curl -s -H "Authorization: Bearer $A" $B/user/me; echo
           echo "## token after logout"; T=$(lg ana@x.com password-one); curl -s -X POST -H "Authorization: Bearer $T" -H "Cookie: __Host-session=$T" $B/auth/logout; curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $T" $B/user/me
           H="Authorization: Bearer $T"
@@ -67,17 +69,3 @@ jobs:
           echo "## wrong types, odd paths"; for p in '/user/me/transactions/999999999999999999999' '/..%2f..%2fetc/passwd' '/user/me;x=1' '/actuator' '/actuator/env' '/h2-console' '/user/me/' '//user/me'; do curl -s --path-as-is -w " %{http_code} $p\n" -H "$H" "$B$p" | cut -c1-200; done
           curl -s -w ' %{http_code}\n' -X TRACE $B/; curl -s -w ' %{http_code}\n' -H 'Content-Type: text/plain' $B/auth/login -d '{"email":"a@b.com","password":"x"}'; curl -s -w ' %{http_code}\n' -H 'Content-Type: application/xml' $B/auth/login -d '<a/>'
           docker compose --project-directory back logs backend 2>&1 | grep -iE "ERROR|Exception" | cut -c1-220 | sort | uniq -c | sort -rn | head -20
-      - name: ZAP on the API
-        if: always()
-        run: |
-          mkdir -p zap; chmod 777 zap
-          curl -s -H 'Content-Type: application/json' localhost:8080/user/signup -d '{"name":"Zap","age":30,"email":"zap@x.com","accountNumber":99999,"password":"password-one"}' >/dev/null
-          T=$(curl -s -H 'Content-Type: application/json' localhost:8080/auth/login -d '{"email":"zap@x.com","password":"password-one"}' | jq -r .token)
-          curl -s localhost:8080/api-docs | head -c 300; echo
-          docker run --rm --network host -v $PWD/zap:/zap/wrk zaproxy/zap-stable zap-api-scan.py -t http://localhost:8080/api-docs -f openapi -I -T 12 -z "-config replacer.full_list(0).description=a -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=Bearer\ $T" 2>&1 | grep -vE "^PASS" | tail -80
-      - name: ZAP on the website
-        if: always()
-        run: docker run --rm --network host zaproxy/zap-stable zap-full-scan.py -t http://localhost:4200 -j -I -m 3 -T 12 2>&1 | grep -vE "^PASS" | tail -50
-      - name: Nuclei
-        if: always()
-        run: docker run --rm --network host projectdiscovery/nuclei:latest -u http://localhost:8080 -u http://localhost:4200 -severity info,low,medium,high,critical -nc -silent -timeout 5 2>&1 | tail -40
