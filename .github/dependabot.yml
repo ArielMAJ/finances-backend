@@ -5,6 +5,8 @@ updates:
     directory: /
     target-branch: dev
     schedule: { interval: monthly }
+    # Time for others to find out that a new version is malicious
+    cooldown: { default-days: 7 }
     commit-message: { prefix: "build(deps)" }
     groups:
       maven:
@@ -14,6 +16,8 @@ updates:
     directory: /
     target-branch: dev
     schedule: { interval: monthly }
+    # Time for others to find out that a new version is malicious
+    cooldown: { default-days: 7 }
     commit-message: { prefix: "build(deps)" }
     # Their versions follow Java, which only changes from one LTS to the next, by hand
     ignore:
@@ -24,6 +28,8 @@ updates:
     directory: /
     target-branch: dev
     schedule: { interval: monthly }
+    # Time for others to find out that a new version is malicious
+    cooldown: { default-days: 7 }
     commit-message: { prefix: "ci(deps)" }
     groups:
       actions:

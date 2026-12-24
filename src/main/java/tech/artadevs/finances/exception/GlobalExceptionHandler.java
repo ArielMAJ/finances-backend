@@ -1,5 +1,6 @@
 package tech.artadevs.finances.exception;
 
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -49,6 +50,19 @@ public class GlobalExceptionHandler {
         public ResponseEntity<Object> handleJwtException(JwtException ex, HttpServletRequest request) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                                 .body(new ApiErrorDto("Invalid or expired JWT token."));
+        }
+
+        @ExceptionHandler(WrongPasswordException.class)
+        public ResponseEntity<Object> handleWrongPassword(WrongPasswordException ex) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                                .body(new ApiErrorDto(ex.getMessage()));
+        }
+
+        /** The message of Spring says how the application looks for files */
+        @ExceptionHandler(NoResourceFoundException.class)
+        public ResponseEntity<Object> handleUnknownAddress(NoResourceFoundException ex) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                                .body(new ApiErrorDto("Not found."));
         }
 
         @ExceptionHandler(AuthenticationException.class)

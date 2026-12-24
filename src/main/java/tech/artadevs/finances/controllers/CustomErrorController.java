@@ -15,6 +15,8 @@ import tech.artadevs.finances.dtos.ApiErrorDto;
 @Controller
 public class CustomErrorController implements ErrorController {
 
+    // It answers the errors of every method, and changes nothing
+    // nosemgrep: java.spring.security.unrestricted-request-mapping.unrestricted-request-mapping
     @RequestMapping(value = "/error", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> handleErrorHtml(HttpServletRequest request) {
         HttpStatus status = getStatus(request);
@@ -23,6 +25,7 @@ public class CustomErrorController implements ErrorController {
                 .body("<h1>" + status.getReasonPhrase() + "</h1>");
     }
 
+    // nosemgrep: java.spring.security.unrestricted-request-mapping.unrestricted-request-mapping
     @RequestMapping("/error")
     public ResponseEntity<ApiErrorDto> handleError(HttpServletRequest request) {
         HttpStatus status = getStatus(request);

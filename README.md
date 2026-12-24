@@ -29,6 +29,10 @@ Without a container for the API: `make up-database`, and then `make run`.
 | `POSTGRES_CREATE_DROP` | What Hibernate does to the tables: `none`, `update` or `create-drop` | `none` |
 | `JWT_EXPIRATION_TIME` | How long a login lasts, in milliseconds | `3600000` |
 | `SWAGGER_ENABLED` | Turns on the documentation at `/docs` | `false` |
+| `CLIENT_ADDRESS_HEADER` | Header with the address of the visitor, that the proxy always replaces. On Render, `CF-Connecting-IP` | None |
+| `LIMIT_REQUESTS_PER_MINUTE` | Requests from each address | `300` |
+| `LIMIT_SIGNUPS_PER_HOUR` | Tries to create an account from each address | `10` |
+| `LIMIT_TRANSACTIONS_PER_ACCOUNT` | Transactions that each account can save | `10000` |
 | `PORT` | Port of the API | `8080` |
 
 ## From a change to production
@@ -36,6 +40,8 @@ Without a container for the API: `make up-database`, and then `make run`.
 1. A pull request to `dev` runs CI: commit messages, tests with coverage, and the Docker image, which is built, used with
    a real database and scanned for vulnerabilities.
 2. What gets to `dev` runs CI again and opens a pull request to `main`, with the version that the commits ask for.
-3. Render deploys what gets to `main`.
-4. Publishing that version as a release on GitHub sends its image, for amd64 and arm64, to Docker Hub and Amazon ECR. A
+3. `security.yml` looks for secrets and dangerous code, and attacks a copy of the API with OWASP ZAP. It also runs every
+   week.
+4. Render deploys what gets to `main`.
+5. Publishing that version as a release on GitHub sends its image, for amd64 and arm64, to Docker Hub and Amazon ECR. A
    registry without its secrets is left out.

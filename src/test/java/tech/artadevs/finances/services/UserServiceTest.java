@@ -1,5 +1,6 @@
 package tech.artadevs.finances.services;
 
+import tech.artadevs.finances.dtos.UserUpdateRequestDto;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -43,23 +44,23 @@ class UserServiceTest {
     @Test
     void checkEmail_ShouldReturnAlreadyInUse_WhenEmailExists() {
         String email = "existing@example.com";
-        when(userRepository.findByEmail(email)).thenReturn(Optional.of(new User()));
+        when(userRepository.existsByEmailIgnoreCase(email)).thenReturn(true);
 
         ValueAlreadyInUseResponseDto response = userService.checkEmail(email);
 
         assertTrue(response.isAlreadyInUse());
-        verify(userRepository).findByEmail(email);
+        verify(userRepository).existsByEmailIgnoreCase(email);
     }
 
     @Test
     void checkEmail_ShouldReturnNotInUse_WhenEmailDoesNotExist() {
         String email = "new@example.com";
-        when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+        when(userRepository.existsByEmailIgnoreCase(email)).thenReturn(false);
 
         ValueAlreadyInUseResponseDto response = userService.checkEmail(email);
 
         assertFalse(response.isAlreadyInUse());
-        verify(userRepository).findByEmail(email);
+        verify(userRepository).existsByEmailIgnoreCase(email);
     }
 
     @Test
@@ -115,10 +116,10 @@ class UserServiceTest {
         UserRegisterRequestDto userDTO = new UserRegisterRequestDto()
                 .setEmail("existing@example.com");
 
-        when(userRepository.findByEmail(userDTO.getEmail())).thenReturn(Optional.of(new User()));
+        when(userRepository.existsByEmailIgnoreCase(userDTO.getEmail())).thenReturn(true);
 
         assertThrows(ResourceConflictException.class, () -> userService.signup(userDTO));
-        verify(userRepository).findByEmail(userDTO.getEmail());
+        verify(userRepository).existsByEmailIgnoreCase(userDTO.getEmail());
     }
 
     @Test
@@ -134,12 +135,12 @@ class UserServiceTest {
 
     @Test
     void updateCurrentUser_ShouldUpdateAndReturnUser_WhenValidDataProvided_DifferentEmail_DifferentAccountNumber() {
-        UserRegisterRequestDto updatedUser = new UserRegisterRequestDto()
+        UserUpdateRequestDto updatedUser = new UserUpdateRequestDto()
                 .setName("Updated Name")
                 .setAge(35)
                 .setEmail("updated.email@example.com")
                 .setAccountNumber(987654L)
-                .setPassword("newPassword123");
+                .setNewPassword("newPassword123");
 
         User currentUser = new User()
                 .setName("Old Name")
@@ -156,10 +157,10 @@ class UserServiceTest {
                 .setPassword("encodedNewPassword");
 
         when(authenticationService.getCurrentUser()).thenReturn(currentUser);
-        when(authenticationService.encodePassword(updatedUser.getPassword())).thenReturn("encodedNewPassword");
+        when(authenticationService.encodePassword(updatedUser.getNewPassword())).thenReturn("encodedNewPassword");
         when(userRepository.save(any(User.class))).thenReturn(updatedSavedUser);
 
-        UserResponseDto response = userService.updateCurrentUser(updatedUser);
+        User response = userService.updateCurrentUser(updatedUser);
 
         assertEquals(updatedUser.getName(), response.getName());
         assertEquals(updatedUser.getEmail(), response.getEmail());
@@ -168,12 +169,12 @@ class UserServiceTest {
 
     @Test
     void updateCurrentUser_ShouldUpdateAndReturnUser_WhenValidDataProvided_SameEmail_SameAccountNumber() {
-        UserRegisterRequestDto updatedUser = new UserRegisterRequestDto()
+        UserUpdateRequestDto updatedUser = new UserUpdateRequestDto()
                 .setName("Updated Name")
                 .setAge(35)
                 .setEmail("email@example.com")
                 .setAccountNumber(123456L)
-                .setPassword("newPassword123");
+                .setNewPassword("newPassword123");
 
         User currentUser = new User()
                 .setName("Old Name")
@@ -190,10 +191,10 @@ class UserServiceTest {
                 .setPassword("encodedNewPassword");
 
         when(authenticationService.getCurrentUser()).thenReturn(currentUser);
-        when(authenticationService.encodePassword(updatedUser.getPassword())).thenReturn("encodedNewPassword");
+        when(authenticationService.encodePassword(updatedUser.getNewPassword())).thenReturn("encodedNewPassword");
         when(userRepository.save(any(User.class))).thenReturn(updatedSavedUser);
 
-        UserResponseDto response = userService.updateCurrentUser(updatedUser);
+        User response = userService.updateCurrentUser(updatedUser);
 
         assertEquals(updatedUser.getName(), response.getName());
         assertEquals(updatedUser.getEmail(), response.getEmail());

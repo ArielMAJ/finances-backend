@@ -1,6 +1,8 @@
 
 package tech.artadevs.finances.services;
 
+import java.util.Locale;
+import tech.artadevs.finances.dtos.UserUpdateRequestDto;
 import java.util.Date;
 import java.util.Optional;
 
@@ -27,9 +29,7 @@ public class UserService {
     private AuthenticationService authenticationService;
 
     public ValueAlreadyInUseResponseDto checkEmail(String email) {
-        Optional<User> existingUserOpt = userRepository.findByEmail(email);
-
-        return new ValueAlreadyInUseResponseDto().setAlreadyInUse(existingUserOpt.isPresent());
+        return new ValueAlreadyInUseResponseDto().setAlreadyInUse(userRepository.existsByEmailIgnoreCase(email));
     }
 
     public ValueAlreadyInUseResponseDto checkAccountNumber(Long accountNumber) {
@@ -39,13 +39,13 @@ public class UserService {
     }
 
     public UserResponseDto signup(UserRegisterRequestDto userDTO) {
-        validateEmailNotAlreadyInUse(userDTO);
-        validateAccountNumberNotAlreadyInUse(userDTO);
+        validateEmailNotAlreadyInUse(userDTO.getEmail());
+        validateAccountNumberNotAlreadyInUse(userDTO.getAccountNumber());
 
         User newUser = new User()
                 .setName(userDTO.getName())
                 .setAge(userDTO.getAge())
-                .setEmail(userDTO.getEmail())
+                .setEmail(normalize(userDTO.getEmail()))
                 .setAccountNumber(userDTO.getAccountNumber())
                 .setPassword(authenticationService.encodePassword(userDTO.getPassword()));
 
@@ -54,16 +54,21 @@ public class UserService {
         return getUserResponseDto(newUser);
     }
 
-    private void validateAccountNumberNotAlreadyInUse(UserRegisterRequestDto userDTO) {
-        if (checkAccountNumber(userDTO.getAccountNumber()).isAlreadyInUse()) {
+    private void validateAccountNumberNotAlreadyInUse(Long accountNumber) {
+        if (checkAccountNumber(accountNumber).isAlreadyInUse()) {
             throw new ResourceConflictException("Account number already in use.");
         }
     }
 
-    private void validateEmailNotAlreadyInUse(UserRegisterRequestDto userDTO) {
-        if (checkEmail(userDTO.getEmail()).isAlreadyInUse()) {
+    private void validateEmailNotAlreadyInUse(String email) {
+        if (checkEmail(email).isAlreadyInUse()) {
             throw new ResourceConflictException("Email already in use.");
         }
+    }
+
+    /** So that nobody creates an account that looks the same as another */
+    private String normalize(String email) {
+        return email == null ? null : email.toLowerCase(Locale.ROOT);
     }
 
     public UserResponseDto getUserResponseDto(User user) {
@@ -77,25 +82,27 @@ public class UserService {
         return responseDto;
     }
 
-    public UserResponseDto updateCurrentUser(UserRegisterRequestDto updatedUser) {
+    /** Who calls it has to confirm the current password before */
+    public User updateCurrentUser(UserUpdateRequestDto updatedUser) {
         User currentUser = authenticationService.getCurrentUser();
 
         if (!currentUser.getEmail().equalsIgnoreCase(updatedUser.getEmail())) {
-            validateEmailNotAlreadyInUse(updatedUser);
+            validateEmailNotAlreadyInUse(updatedUser.getEmail());
         }
         if (!currentUser.getAccountNumber().equals(updatedUser.getAccountNumber())) {
-            validateAccountNumberNotAlreadyInUse(updatedUser);
+            validateAccountNumberNotAlreadyInUse(updatedUser.getAccountNumber());
         }
 
         currentUser
                 .setName(updatedUser.getName())
                 .setAge(updatedUser.getAge())
-                .setEmail(updatedUser.getEmail())
-                .setAccountNumber(updatedUser.getAccountNumber())
-                .setPassword(authenticationService.encodePassword(updatedUser.getPassword()));
+                .setEmail(normalize(updatedUser.getEmail()))
+                .setAccountNumber(updatedUser.getAccountNumber());
+        if (updatedUser.getNewPassword() != null)
+            currentUser.setPassword(authenticationService.encodePassword(updatedUser.getNewPassword()));
         User savedUser = userRepository.save(currentUser);
         logger.info("User {} updated the account", currentUser.getId());
-        return getUserResponseDto(savedUser);
+        return savedUser;
     }
 
     public void deleteAuthenticatedUser() {

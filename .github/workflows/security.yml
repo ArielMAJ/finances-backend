@@ -1,0 +1,80 @@
+name: Security
+
+on:
+  pull_request:
+  # New vulnerabilities appear without any change here
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Secrets and code
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for secrets in every commit
+        run: >
+          docker run --rm -v "$PWD:/code"
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /code --redact --no-banner -v
+      - name: Look for dangerous code
+        if: always()
+        run: >
+          docker run --rm -v "$PWD:/src"
+          semgrep/semgrep@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+          semgrep scan -q --error --metrics off
+          --config p/owasp-top-ten --config p/security-audit --config p/secrets --config p/java
+          --config p/dockerfile --config p/github-actions
+
+  attack:
+    name: Attack it with OWASP ZAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      POSTGRES_DATABASE: finances
+      POSTGRES_USER: finances
+      POSTGRES_PASSWORD: only-for-this-run
+      POSTGRES_PORT: 5432
+      POSTGRES_CREATE_DROP: update
+      JWT_EXPIRATION_TIME: 3600000
+      CORS_ALLOWED_ORIGINS: http://localhost:4200
+      # How ZAP finds out what there is to attack
+      SWAGGER_ENABLED: "true"
+      LIMIT_REQUESTS_PER_MINUTE: 1000000
+      LIMIT_SIGNUPS_PER_HOUR: 1000000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the API, with an account
+        run: |
+          SECRET_KEY=$(openssl rand -hex 32)
+          export SECRET_KEY
+          docker compose up --build --detach
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:8080/health
+          post() { curl -fsS -H 'Content-Type: application/json' "http://localhost:8080$1" -d "$2"; }
+          post /user/signup '{"name":"Attacker","age":30,"email":"zap@example.com","accountNumber":1,"password":"only-for-this-run"}'
+          TOKEN=$(post /auth/login '{"email":"zap@example.com","password":"only-for-this-run"}' | jq -er .token)
+          echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Attack
+        run: |
+          mkdir -m 777 zap
+          # 40018 takes any answer that changes for SQL injection, and the queries only use parameters. 90004 wants a
+          # policy that would block our own website, which has another subdomain. 100001 is about pages of HTML
+          printf '%s\tIGNORE\t(false alarm)\n' 40018 90004 100001 > zap/rules.tsv
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" \
+            zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            zap-api-scan.py -t http://localhost:8080/api-docs -f openapi -T 15 -c rules.tsv \
+            -z "-config replacer.full_list(0).description=login -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=Bearer\\ $TOKEN"

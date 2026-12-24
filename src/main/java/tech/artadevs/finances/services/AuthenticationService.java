@@ -1,5 +1,6 @@
 package tech.artadevs.finances.services;
 
+import tech.artadevs.finances.exception.WrongPasswordException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -41,6 +42,13 @@ public class AuthenticationService {
                         input.getEmail(),
                         input.getPassword()));
         return (User) authentication.getPrincipal();
+    }
+
+    /** Asked again before what can't be undone, or what would let a stranger keep the account */
+    public User confirmPassword(User user, String password) {
+        if (!passwordEncoder.matches(password, user.getPassword()))
+            throw new WrongPasswordException();
+        return user;
     }
 
     public User getCurrentUser() {

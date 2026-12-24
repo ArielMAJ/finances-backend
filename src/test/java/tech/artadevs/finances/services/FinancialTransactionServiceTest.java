@@ -1,5 +1,7 @@
 package tech.artadevs.finances.services;
 
+import tech.artadevs.finances.repositories.UserRepository;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -26,6 +28,9 @@ class FinancialTransactionServiceTest {
     @Mock
     private FinancialTransactionRepository financialTransactionRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     @InjectMocks
     private FinancialTransactionService financialTransactionService;
 
@@ -35,6 +40,7 @@ class FinancialTransactionServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        ReflectionTestUtils.setField(financialTransactionService, "maxTransactions", 10);
         mockUser = new User();
         mockUser.setId(1L);
         mockUser.setEmail("test@example.com");

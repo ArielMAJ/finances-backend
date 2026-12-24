@@ -1,5 +1,7 @@
 package tech.artadevs.finances.configs;
 
+import org.springframework.security.web.header.writers.CrossOriginResourcePolicyHeaderWriter.CrossOriginResourcePolicy;
+import org.springframework.web.filter.CorsFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,6 +25,9 @@ public class SecurityConfiguration {
 
     @Value("${springdoc.swagger-ui.enabled:false}")
     private boolean swaggerEnabled;
+
+    @Value("${limits.requests-per-minute}")
+    private int requestsPerMinute;
 
     public SecurityConfiguration(
             JwtAuthenticationFilter jwtAuthenticationFilter,
@@ -49,6 +54,9 @@ public class SecurityConfiguration {
                                 .maxAgeInSeconds(31536000))
                         .referrerPolicy(referrer -> referrer
                                 .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        // Other websites can't load the answers, not even as an image or a script
+                        .crossOriginResourcePolicy(policy -> policy
+                                .policy(CrossOriginResourcePolicy.SAME_SITE))
                         .contentSecurityPolicy(csp -> csp
                                 .policyDirectives(cspPolicy)))
                 .authorizeHttpRequests(auth -> {
@@ -69,6 +77,8 @@ public class SecurityConfiguration {
                             response.getWriter().write("{\"detail\":\"Authentication required.\"}");
                         }))
                 .authenticationProvider(authenticationProvider)
+                // After the one of CORS, so that the website can read the answer
+                .addFilterAfter(new RequestLimitFilter(requestsPerMinute), CorsFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
