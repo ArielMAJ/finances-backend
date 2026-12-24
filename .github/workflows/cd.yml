@@ -1,34 +1,44 @@
 name: CD
 
+# Publishing a release on GitHub publishes the image of its version
 on:
-  workflow_run:
-    workflows:
-      - CI
+  release:
     types:
-      - completed
-    branches:
-      - main
+      - published
+
+permissions:
+  contents: read
 
 jobs:
-  # MAIN: check version → deploy
-  check-version:
-    if: "github.event.workflow_run.conclusion == 'success'"
-    uses: ./.github/workflows/_check-version.yml
+  registries:
+    name: Find the registries
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.find.outputs.list }}
+    steps:
+      # A registry without its secrets is left out, instead of failing
+      - name: Find the registries with credentials
+        id: find
+        env:
+          DOCKERHUB: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+          ECR: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+        run: |
+          LIST=()
+          [ "$DOCKERHUB" = true ] && LIST+=(dockerhub)
+          [ "$ECR" = true ] && LIST+=(ecr)
+          echo "Registries: ${LIST[*]:-none}"
+          echo "list=$(jq -cn '$ARGS.positional' --args "${LIST[@]}")" >> "$GITHUB_OUTPUT"
 
-  deploy_to_ecr:
-    needs: check-version
-    uses: ./.github/workflows/_deploy-ecr.yml
+  publish:
+    needs: registries
+    if: needs.registries.outputs.list != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        registry: ${{ fromJSON(needs.registries.outputs.list) }}
+    uses: ./.github/workflows/_publish-image.yml
     with:
-      version: ${{ needs.check-version.outputs.version }}
-    secrets:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-
-  deploy_to_dockerhub:
-    needs: check-version
-    uses: ./.github/workflows/_deploy-dockerhub.yml
-    with:
-      version: ${{ needs.check-version.outputs.version }}
-    secrets:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      registry: ${{ matrix.registry }}
+      version: ${{ github.event.release.tag_name }}
+    secrets: inherit

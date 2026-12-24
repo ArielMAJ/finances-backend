@@ -4,52 +4,32 @@ on:
   workflow_call:
     inputs:
       base:
-        description: "Base ref or SHA to diff against (e.g. origin/dev or a commit SHA)"
+        description: "Commit to compare with"
         required: true
         type: string
+      head:
+        description: "Last commit to validate"
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   validate:
     name: Validate conventional commits
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate commit messages
-        run: |
-          BASE="${{ inputs.base }}"
-
-          # New branch push — nothing to validate
-          if echo "$BASE" | grep -qE '^0+$'; then
-            echo "New branch push — skipping commit validation."
-            exit 0
-          fi
-
-          PATTERN="^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\(.+\))?(!)?: .+"
-          FAILED=false
-
-          while IFS= read -r msg; do
-            [ -z "$msg" ] && continue
-            if ! echo "$msg" | grep -qiE "$PATTERN"; then
-              echo "::error::Invalid commit message: \"$msg\""
-              FAILED=true
-            else
-              echo "::notice::Valid: \"$msg\""
-            fi
-          done < <(git log --no-merges --pretty=format:"%s" "$BASE"..HEAD)
-
-          if [ "$FAILED" = "true" ]; then
-            echo ""
-            echo "Commit messages must follow Conventional Commits:"
-            echo "  <type>[optional scope][optional !]: <description>"
-            echo ""
-            echo "Types: build | chore | ci | docs | feat | fix | perf | refactor | revert | style | test"
-            echo "Breaking changes: use ! after type/scope (e.g. feat!:) or BREAKING CHANGE: in the footer"
-            exit 1
-          fi
-
-          echo "All commit messages are valid."
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ inputs.head }}
+        run: .github/scripts/validate-commits.sh "$BASE" "$HEAD"

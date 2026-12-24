@@ -1,26 +1,30 @@
-name: Unit Tests
+name: Tests
 
 on:
   workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     name: Run tests with coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: "25"
           distribution: "temurin"
           cache: maven
 
-      - name: Download dependencies
-        run: mvn dependency:go-offline -q 2>/dev/null
-
+      # The tests start their own PostgreSQL with Testcontainers
       - name: Run tests with coverage check
-        run: mvn verify -o 2>/dev/null
+        run: mvn -B -ntp verify

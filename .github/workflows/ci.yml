@@ -2,12 +2,26 @@ name: CI
 
 on:
   pull_request:
+  # The release workflow runs it on dev
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate-commits:
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/_validate-commits.yml
     with:
-      base: ${{ format('origin/{0}', github.base_ref) }}
+      base: ${{ github.event.pull_request.base.sha }}
+      head: ${{ github.event.pull_request.head.sha }}
 
   test:
     uses: ./.github/workflows/_test.yml
+
+  image:
+    uses: ./.github/workflows/_image.yml
