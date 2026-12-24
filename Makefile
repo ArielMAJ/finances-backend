@@ -24,20 +24,16 @@ install: ## Install dependencies
 	mvn clean install
 
 .PHONY: test
-test: ## Run tests. Make sure to have the test database up.
-	mvn clean test
+test: ## Run the tests and check their coverage. They start their own database, so Docker must be running.
+	mvn clean verify
 
 .PHONY: up-database
 up-database: ## Start database container.
 	$(COMPOSE) up -d database --force-recreate
 
-.PHONY: up-test-database
-up-test-database: ## Start test database container.
-	$(COMPOSE) -f docker-compose-test.yaml up -d test-database --force-recreate
-
 .PHONY: generate-secret-key
 generate-secret-key:
-	@node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+	@openssl rand -hex 32
 
 .PHONY: setup-env
 setup-env: ## Create .env from .env.example and generate a SECRET_KEY.
@@ -46,7 +42,7 @@ setup-env: ## Create .env from .env.example and generate a SECRET_KEY.
 		exit 1; \
 	fi
 	@cp .env.example .env
-	@SECRET=$$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))"); \
+	@SECRET=$$(openssl rand -hex 32); \
 	perl -i -pe "s/^SECRET_KEY=.*/SECRET_KEY=$$SECRET/" .env
 	@echo ".env created with a generated SECRET_KEY."
 

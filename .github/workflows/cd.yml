@@ -1,0 +1,44 @@
+name: CD
+
+# Publishing a release on GitHub publishes the image of its version
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: read
+
+jobs:
+  registries:
+    name: Find the registries
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.find.outputs.list }}
+    steps:
+      # A registry without its secrets is left out, instead of failing
+      - name: Find the registries with credentials
+        id: find
+        env:
+          DOCKERHUB: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+          ECR: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+        run: |
+          LIST=()
+          [ "$DOCKERHUB" = true ] && LIST+=(dockerhub)
+          [ "$ECR" = true ] && LIST+=(ecr)
+          echo "Registries: ${LIST[*]:-none}"
+          echo "list=$(jq -cn '$ARGS.positional' --args "${LIST[@]}")" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: registries
+    if: needs.registries.outputs.list != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        registry: ${{ fromJSON(needs.registries.outputs.list) }}
+    uses: ./.github/workflows/_publish-image.yml
+    with:
+      registry: ${{ matrix.registry }}
+      version: ${{ github.event.release.tag_name }}
+    secrets: inherit

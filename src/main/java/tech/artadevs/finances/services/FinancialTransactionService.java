@@ -1,9 +1,11 @@
 
 package tech.artadevs.finances.services;
 
-import java.util.Comparator;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -30,55 +32,49 @@ public class FinancialTransactionService {
 
     public FinancialTransactionResponseDto create(FinancialTransactionRequestDto financialTransactionRequest) {
         User currentUser = authenticationService.getCurrentUser();
-        logger.info("New financial transaction creation request description={} from user={}",
-                financialTransactionRequest.getDescription(), currentUser.getEmail());
 
         FinancialTransaction newFinancialTransaction = new FinancialTransaction()
                 .setValue(financialTransactionRequest.getValue())
-                .setDescription(financialTransactionRequest.getDescription())
+                .setDescription(describe(financialTransactionRequest))
                 .setUser(currentUser);
 
         newFinancialTransaction = financialTransactionRepository.save(newFinancialTransaction);
-        logger.info("New financial transaction, with id={}, created for user={}.",
-                newFinancialTransaction.getId(),
-                currentUser.getEmail());
+        logger.info("Financial transaction {} created by user {}", newFinancialTransaction.getId(), currentUser.getId());
         return newFinancialTransaction.toFinancialTransactionResponseDto();
     }
 
     public void update(Long id, FinancialTransactionRequestDto financialTransactionRequest) {
         User currentUser = authenticationService.getCurrentUser();
-        logger.info("Financial transaction update request for id={} from user={}",
-                id, currentUser.getEmail());
 
-        Optional<FinancialTransaction> OptFinancialTransaction = financialTransactionRepository.findByIdAndUser(
+        Optional<FinancialTransaction> optFinancialTransaction = financialTransactionRepository.findByIdAndUser(
                 id,
                 currentUser);
-        if (OptFinancialTransaction.isEmpty()) {
+        if (optFinancialTransaction.isEmpty()) {
             throw new ResourceNotFoundException("Financial Transaction");
         }
-        FinancialTransaction financialTransaction = OptFinancialTransaction.get()
+        FinancialTransaction financialTransaction = optFinancialTransaction.get()
                 .setValue(financialTransactionRequest.getValue())
-                .setDescription(financialTransactionRequest.getDescription());
+                .setDescription(describe(financialTransactionRequest));
 
         financialTransactionRepository.save(financialTransaction);
-        logger.info("Financial transaction updated for id={} and user={},", financialTransaction.getId(),
-                currentUser.getEmail());
+        logger.info("Financial transaction {} updated by user {}", id, currentUser.getId());
     }
 
     public List<FinancialTransactionResponseDto> listAllForCurrentUser() {
         User currentUser = authenticationService.getCurrentUser();
-        logger.info("Fetching all financial transactions for user={}", currentUser.getEmail());
         return financialTransactionRepository.findByUser(currentUser)
                 .stream()
                 .map(FinancialTransaction::toFinancialTransactionResponseDto)
-                .sorted(Comparator.comparing(FinancialTransactionResponseDto::getCreatedAt).reversed())
                 .toList();
     }
 
     public Double getCurrentUserTransactionsTotalValue() {
         User currentUser = authenticationService.getCurrentUser();
-        logger.info("Calculating total financial transaction value for user={}", currentUser.getEmail());
-        return financialTransactionRepository.getUserTransactionsTotalValue(currentUser);
+        Double total = financialTransactionRepository.getUserTransactionsTotalValue(currentUser);
+        if (total == null)
+            return 0.0;
+        // The values are floating point numbers, so their sum can end in something like 0.30000000000000004
+        return BigDecimal.valueOf(total).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
     public FinancialTransactionResponseDto getOwnById(Long id) {
@@ -104,5 +100,10 @@ public class FinancialTransactionService {
 
         financialTransaction.setDeletedAt(new Date());
         financialTransactionRepository.save(financialTransaction);
+    }
+
+    /** The description is optional, but the database does not accept it empty */
+    private String describe(FinancialTransactionRequestDto financialTransactionRequest) {
+        return Objects.requireNonNullElse(financialTransactionRequest.getDescription(), "");
     }
 }
