@@ -3,6 +3,7 @@ package tech.artadevs.finances;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 
@@ -106,6 +107,40 @@ class SecurityTest extends AbstractIntegrationTest {
         headers.setBearerAuth("not.a.token");
 
         assertEquals(HttpStatus.UNAUTHORIZED, status(HttpMethod.GET, TRANSACTIONS, null, headers));
+    }
+
+    @Test
+    void keepsTheLoginOfTheWebsiteInACookieThatScriptsCannotRead() {
+        String cookie = login("first@example.com", PASSWORD, String.class).getHeaders()
+                .getFirst(HttpHeaders.SET_COOKIE);
+
+        assertNotNull(cookie);
+        for (String attribute : new String[] { "HttpOnly", "Secure", "SameSite=Strict", "Path=/", "Max-Age=" }) {
+            assertTrue(cookie.contains(attribute), attribute);
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, cookie.split(";")[0]);
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, TRANSACTIONS, null, headers));
+    }
+
+    @Test
+    void aCookieThatNoLongerWorksDoesNotBlockANewLogin() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, "__Host-session=not.a.token");
+
+        assertEquals(HttpStatus.UNAUTHORIZED, status(HttpMethod.GET, TRANSACTIONS, null, headers));
+        assertEquals(HttpStatus.OK, status(HttpMethod.POST, "/auth/login",
+                new UserLoginRequestDto().setEmail("first@example.com").setPassword(PASSWORD), headers));
+    }
+
+    @Test
+    void removesTheCookieOnLogout() {
+        ResponseEntity<Void> response = restTemplate.postForEntity("/auth/logout", null, Void.class);
+
+        assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+        String cookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertNotNull(cookie);
+        assertTrue(cookie.startsWith("__Host-session=;") && cookie.contains("Max-Age=0"), cookie);
     }
 
     @Test
