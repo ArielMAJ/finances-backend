@@ -19,7 +19,7 @@ jobs:
           echo "## logout by GET"; curl -s -w ' %{http_code}\n' $B/auth/logout
           E="nobody-${{ github.run_id }}@example.com"
           echo "## login limit with invented addresses, visitor ${{ matrix.visitor }}"
-          for i in $(seq 13); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" -H "X-Forwarded-For: 9.9.9.$i" -H "X-Real-IP: 9.9.9.$i" -H "CF-Connecting-IP: 9.9.9.$i" -H "True-Client-IP: 9.9.9.$i" -H "Forwarded: for=9.9.9.$i" $B/auth/login -d "{\"email\":\"$E\",\"password\":\"wrong-password\"}"; done; echo
+          for i in $(seq 13); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" -H "X-Forwarded-For: 9.9.9.$i" -H "X-Real-IP: 9.9.9.$i" -H "Forwarded: for=9.9.9.$i" $B/auth/login -d "{\"email\":\"$E\",\"password\":\"wrong-password\"}"; done; echo
           echo "## through Render's own address"
           for i in $(seq 3); do curl -s -o /dev/null -w '%{http_code} ' -H "$J" -H "X-Forwarded-For: 8.9.9.$i" https://finances-backend-swp5.onrender.com/auth/login -d "{\"email\":\"$E\",\"password\":\"wrong-password\"}"; done; echo
           echo "## headers"; curl -s -D - -o /dev/null $B/user/me
@@ -55,7 +55,7 @@ jobs:
           echo "## old token after password change"; curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "$J" -H "Authorization: Bearer $A" $B/user/me -d '{"name":"Ana","age":30,"email":"ana2@x.com","accountNumber":1,"currentPassword":"password-one","newPassword":"password-two"}'
           su Bia ana@x.com 2; echo "## token of Ana after Bia took her old email"; curl -s -H "Authorization: Bearer $A" $B/user/me; echo
           echo "## token after logout"; T=$(lg ana@x.com password-one); curl -s -X POST -H "Authorization: Bearer $T" -H "Cookie: __Host-session=$T" $B/auth/logout; curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $T" $B/user/me
-          H="Authorization: Bearer $T"
+          T=$(lg ana@x.com password-one); H="Authorization: Bearer $T"
           for v in '"NaN"' '"Infinity"' 1e308 1e308 '"1e5"' '[1]' ; do echo "## value $v"; curl -s -w ' %{http_code}\n' -H "$J" -H "$H" $B/user/me/transactions -d "{\"value\":$v,\"description\":\"<img src=x onerror=alert(1)>\"}"; done
           echo "## total"; curl -s -w ' %{http_code}\n' -H "$H" $B/user/me/transactions/total
           echo "## same email in capitals"; su Cap ANA@X.COM 3
