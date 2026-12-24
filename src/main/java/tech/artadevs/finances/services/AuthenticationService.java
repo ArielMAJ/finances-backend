@@ -1,5 +1,6 @@
 package tech.artadevs.finances.services;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -7,6 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import tech.artadevs.finances.dtos.UserLoginRequestDto;
 import tech.artadevs.finances.models.User;
@@ -25,7 +27,12 @@ public class AuthenticationService {
     }
 
     public String encodePassword(String password) {
-        return passwordEncoder.encode(password);
+        try {
+            return passwordEncoder.encode(password);
+        } catch (IllegalArgumentException exception) {
+            // BCrypt takes up to 72 bytes, and letters with accents use more than one
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The password is too long.", exception);
+        }
     }
 
     public User authenticate(UserLoginRequestDto input) {

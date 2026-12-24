@@ -33,7 +33,7 @@ public class UserRegisterRequestDto {
 
 	@SuppressWarnings("deprecation")
 	@NotEmpty(message = "The password is required.")
-	@Size(min = 8, max = 100, message = "The length of password must be between 8 and 100 characters.")
+	@Size(min = 8, max = 72, message = "The length of password must be between 8 and 72 characters.")
 	private String password;
 
 	public UserRegisterRequestDto() {

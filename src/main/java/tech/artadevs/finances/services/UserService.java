@@ -36,12 +36,9 @@ public class UserService {
         Optional<User> existingUserOpt = userRepository.findByAccountNumber(accountNumber);
 
         return new ValueAlreadyInUseResponseDto().setAlreadyInUse(existingUserOpt.isPresent());
-
     }
 
     public UserResponseDto signup(UserRegisterRequestDto userDTO) {
-        logger.info("Signup request: '{}' '{}'", userDTO.getName(), userDTO.getEmail());
-
         validateEmailNotAlreadyInUse(userDTO);
         validateAccountNumberNotAlreadyInUse(userDTO);
 
@@ -53,20 +50,18 @@ public class UserService {
                 .setPassword(authenticationService.encodePassword(userDTO.getPassword()));
 
         newUser = userRepository.save(newUser);
-        logger.info("Sign up completed for '{}'", newUser.getEmail());
+        logger.info("User {} signed up", newUser.getId());
         return getUserResponseDto(newUser);
     }
 
     private void validateAccountNumberNotAlreadyInUse(UserRegisterRequestDto userDTO) {
         if (checkAccountNumber(userDTO.getAccountNumber()).isAlreadyInUse()) {
-            logger.error("Account number already in use: {}", userDTO.getAccountNumber());
             throw new ResourceConflictException("Account number already in use.");
         }
     }
 
     private void validateEmailNotAlreadyInUse(UserRegisterRequestDto userDTO) {
         if (checkEmail(userDTO.getEmail()).isAlreadyInUse()) {
-            logger.error("Email already in use: {}", userDTO.getEmail());
             throw new ResourceConflictException("Email already in use.");
         }
     }
@@ -83,18 +78,12 @@ public class UserService {
     }
 
     public UserResponseDto updateCurrentUser(UserRegisterRequestDto updatedUser) {
-        logger.info("Update request: '{}' '{}'", updatedUser.getName(), updatedUser.getEmail());
         User currentUser = authenticationService.getCurrentUser();
-        logger.info("Update request: '{}' '{}' | Got current user: '{}' '{}'", updatedUser.getName(),
-                updatedUser.getEmail(), currentUser.getName(), currentUser.getEmail());
 
         if (!currentUser.getEmail().equalsIgnoreCase(updatedUser.getEmail())) {
-            logger.info("Emails are different: 1. '{}' vs 2. '{}'", currentUser.getEmail(), updatedUser.getEmail());
             validateEmailNotAlreadyInUse(updatedUser);
         }
         if (!currentUser.getAccountNumber().equals(updatedUser.getAccountNumber())) {
-            logger.info("Account numbers are different: 1. '{}' vs 2. '{}'", currentUser.getAccountNumber(),
-                    updatedUser.getAccountNumber());
             validateAccountNumberNotAlreadyInUse(updatedUser);
         }
 
@@ -104,16 +93,17 @@ public class UserService {
                 .setEmail(updatedUser.getEmail())
                 .setAccountNumber(updatedUser.getAccountNumber())
                 .setPassword(authenticationService.encodePassword(updatedUser.getPassword()));
-        logger.info("Update request '{}' '{}' | Saving updated user", updatedUser.getName(), updatedUser.getEmail());
-        return getUserResponseDto(userRepository.save(currentUser));
+        User savedUser = userRepository.save(currentUser);
+        logger.info("User {} updated the account", currentUser.getId());
+        return getUserResponseDto(savedUser);
     }
 
     public void deleteAuthenticatedUser() {
         User currentUser = authenticationService.getCurrentUser();
-        logger.info("Delete request: '{}' '{}'", currentUser.getName(), currentUser.getEmail());
 
         currentUser.setDeletedAt(new Date());
         currentUser.setEnabled(false);
         userRepository.save(currentUser);
+        logger.info("User {} deleted the account", currentUser.getId());
     }
 }

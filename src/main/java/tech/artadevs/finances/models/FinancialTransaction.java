@@ -10,13 +10,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import tech.artadevs.finances.dtos.FinancialTransactionResponseDto;
 
 @Entity
-@Table(name = "financial_transactions")
+@Table(name = "financial_transactions", indexes = @Index(name = "idx_financial_transactions_user_id", columnList = "user_id"))
 public class FinancialTransaction {
 
     @Id
