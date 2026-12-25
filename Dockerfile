@@ -52,5 +52,6 @@ EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s CMD wget -qO- "http://127.0.0.1:$PORT/health" || exit 1
 
+# The saved classes bring objects that have to fit in the memory that Java starts with, or it doesn't start at all.
 # More options can go in the JAVA_TOOL_OPTIONS variable
-ENTRYPOINT ["java", "-XX:AOTCache=application.aot", "-XX:+UseSerialGC", "-XX:MaxRAMPercentage=70", "-XX:+ExitOnOutOfMemoryError", "-jar", "application.jar"]
+ENTRYPOINT ["java", "-XX:AOTCache=application.aot", "-XX:+UseSerialGC", "-XX:InitialRAMPercentage=25", "-XX:MaxRAMPercentage=70", "-XX:+ExitOnOutOfMemoryError", "-jar", "application.jar"]

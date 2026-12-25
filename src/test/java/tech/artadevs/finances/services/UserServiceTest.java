@@ -33,6 +33,9 @@ class UserServiceTest {
     @Mock
     private AuthenticationService authenticationService;
 
+    @Mock
+    private SessionService sessionService;
+
     @InjectMocks
     private UserService userService;
 
