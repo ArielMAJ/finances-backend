@@ -12,7 +12,11 @@ import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -130,6 +134,16 @@ public class GlobalExceptionHandler {
                 return ResponseEntity
                                 .status(HttpStatus.CONFLICT)
                                 .body(new ApiErrorDto("The data conflicts with what is already saved."));
+        }
+
+        /** Redis or the database did not answer */
+        @ExceptionHandler({ DataAccessResourceFailureException.class, QueryTimeoutException.class,
+                        RedisSystemException.class })
+        public ResponseEntity<Object> handleUnavailable(DataAccessException ex) {
+                logger.error("What the application depends on did not answer", ex);
+                return ResponseEntity
+                                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                                .body(new ApiErrorDto("The service is unavailable. Try again in a while."));
         }
 
         @ExceptionHandler(Exception.class)

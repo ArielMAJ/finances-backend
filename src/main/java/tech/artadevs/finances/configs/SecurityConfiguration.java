@@ -74,7 +74,9 @@ public class SecurityConfiguration {
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.getWriter().write("{\"detail\":\"Authentication required.\"}");
+                            response.getWriter().write(request.getAttribute(JwtAuthenticationFilter.REPLACED) == null
+                                    ? "{\"detail\":\"Authentication required.\"}"
+                                    : "{\"detail\":\"You logged in somewhere else.\"}");
                         }))
                 .authenticationProvider(authenticationProvider)
                 // After the one of CORS, so that the website can read the answer

@@ -29,7 +29,7 @@ test: ## Run the tests and check their coverage. They start their own database, 
 
 .PHONY: up-database
 up-database: ## Start database container.
-	$(COMPOSE) up -d database --force-recreate
+	$(COMPOSE) up -d database redis --force-recreate
 
 .PHONY: generate-secret-key
 generate-secret-key:

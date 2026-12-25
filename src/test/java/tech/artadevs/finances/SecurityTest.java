@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -43,6 +45,9 @@ class SecurityTest extends AbstractIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private StringRedisTemplate redis;
 
     @Autowired
     private FinancialTransactionRepository transactionRepository;
@@ -348,5 +353,68 @@ class SecurityTest extends AbstractIntegrationTest {
         ResponseEntity<ApiErrorDto> response = restTemplate.exchange("/nothing-here", HttpMethod.GET,
                 new HttpEntity<>(authenticate("first@example.com")), ApiErrorDto.class);
         assertEquals("Not found.", response.getBody().getDetail());
+    }
+
+    private String sessionKey(String email) {
+        return "finances:session:" + userRepository.findByEmail(email).orElseThrow().getId();
+    }
+
+    private String detail(HttpHeaders headers) {
+        return restTemplate.exchange("/user/me", HttpMethod.GET, new HttpEntity<>(headers), ApiErrorDto.class)
+                .getBody().getDetail();
+    }
+
+    @Test
+    void aNewLoginEndsTheOneBefore() {
+        HttpHeaders before = authenticate("first@example.com");
+        HttpHeaders now = authenticate("first@example.com");
+        HttpHeaders someoneElse = authenticate("second@example.com");
+
+        assertEquals("You logged in somewhere else.", detail(before));
+        assertEquals(HttpStatus.UNAUTHORIZED, status(HttpMethod.GET, "/user/me", null, before));
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, "/user/me", null, now));
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, "/user/me", null, someoneElse));
+
+        // The old one can't log the new one out
+        status(HttpMethod.POST, "/auth/logout", null, before);
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, "/user/me", null, now));
+    }
+
+    @Test
+    void aLoginEndsWithoutUseAndLastsWhileItIsUsed() {
+        HttpHeaders headers = authenticate("first@example.com");
+        String key = sessionKey("first@example.com");
+        redis.expire(key, Duration.ofSeconds(20));
+
+        assertEquals(HttpStatus.OK, status(HttpMethod.GET, "/user/me", null, headers));
+        assertTrue(redis.getExpire(key) > 1700, "using it gives half an hour more");
+
+        redis.expire(key, Duration.ZERO);
+        assertEquals("Authentication required.", detail(headers));
+    }
+
+    @Test
+    void deletingTheAccountEndsTheLogin() {
+        HttpHeaders headers = authenticate("first@example.com");
+        String key = sessionKey("first@example.com");
+        assertEquals(HttpStatus.NO_CONTENT,
+                status(HttpMethod.DELETE, "/user/me", Map.of("currentPassword", PASSWORD), headers));
+        assertEquals(false, redis.hasKey(key));
+    }
+
+    @Test
+    void guessesAtTheSameTimeDoNotGetPastTheLimit() {
+        signUp("parallel@example.com", 3L);
+        long tried = IntStream.range(0, 30).parallel()
+                .filter(i -> login("parallel@example.com", "wrong password", ApiErrorDto.class)
+                        .getStatusCode() == HttpStatus.UNAUTHORIZED)
+                .count();
+        assertEquals(10, tried);
+    }
+
+    @Test
+    void keepsNoEmailOrAddressInRedis() {
+        login("first@example.com", "wrong password", ApiErrorDto.class);
+        assertTrue(redis.keys("*").stream().noneMatch(key -> key.contains("@") || key.contains("127.0.0.1")));
     }
 }

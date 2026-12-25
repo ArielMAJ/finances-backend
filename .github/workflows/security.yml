@@ -48,7 +48,7 @@ jobs:
       POSTGRES_PASSWORD: only-for-this-run
       POSTGRES_PORT: 5432
       POSTGRES_CREATE_DROP: update
-      JWT_EXPIRATION_TIME: 3600000
+      JWT_EXPIRATION_TIME: 28800000
       CORS_ALLOWED_ORIGINS: http://localhost:4200
       # How ZAP finds out what there is to attack
       SWAGGER_ENABLED: "true"

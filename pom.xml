@@ -11,7 +11,7 @@
     </parent>
     <groupId>tech.artadevs</groupId>
     <artifactId>Finances</artifactId>
-    <version>2.2.2</version>
+    <version>2.3.0</version>
     <name>Finances</name>
     <description>A finance manager backend in Java - Springboot.</description>
     <url />
@@ -51,6 +51,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
         <dependency>
