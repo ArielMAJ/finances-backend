@@ -39,7 +39,8 @@ Without a container for the API: `make up-database`, and then `make run`.
 
 1. A pull request to `dev` runs CI: commit messages, tests with coverage, and the Docker image, which is built, used with
    a real database and scanned for vulnerabilities.
-2. What gets to `dev` runs CI again and opens a pull request to `main`, with the version that the commits ask for.
+2. What gets to `dev` runs CI again. When there is enough for a release, run the *Release* workflow on `dev`: it opens a
+   pull request to `main`, with the version that the commits ask for.
 3. `security.yml` looks for secrets and dangerous code, and attacks a copy of the API with OWASP ZAP. It also runs every
    week.
 4. Render deploys what gets to `main`, and `publish-release.yml` publishes the version on GitHub, with its tag.
