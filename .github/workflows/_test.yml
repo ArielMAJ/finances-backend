@@ -28,3 +28,15 @@ jobs:
       # The tests start their own PostgreSQL with Testcontainers
       - name: Run tests with coverage check
         run: mvn -B -ntp verify
+
+      - name: Show the coverage in the report
+        if: always()
+        run: |
+          {
+            echo "## Test coverage"
+            echo "| Class | Lines |"
+            echo "|---|---:|"
+            awk -F, 'NR > 1 && $8 + $9 { missed += $8; covered += $9; printf "%.0f\t| %s | %.0f%% |\n", 100 * $9 / ($8 + $9), $3, 100 * $9 / ($8 + $9) }
+              END { if (missed + covered) printf "-1\t| **All** | **%.0f%%** |\n", 100 * covered / (missed + covered) }' \
+              target/site/jacoco/jacoco.csv | sort -n | cut -f2- | grep -v "| 100% |"
+          } >> "$GITHUB_STEP_SUMMARY"
