@@ -2,6 +2,7 @@ package tech.artadevs.finances.services;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,6 +18,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.jsonwebtoken.ExpiredJwtException;
+import org.springframework.test.util.ReflectionTestUtils;
+
 import tech.artadevs.finances.models.User;
 import tech.artadevs.finances.services.SessionService.State;
 
@@ -105,5 +108,21 @@ class JwtServiceTest {
 
         Thread.sleep(JWT_EXPIRATION + 200);
         assertThrows(ExpiredJwtException.class, () -> jwtService.use(token, mockUser));
+    }
+
+    @Test
+    void doesNotStartWithABadKeyAndDoesNotShowIt() {
+        JwtService service = new JwtService(sessions);
+        for (String key : new String[] { "", "too short", "c2hvcnQ=", "not * base64 * at * all" }) {
+            ReflectionTestUtils.setField(service, "secretKey", key);
+            IllegalStateException exception = assertThrows(IllegalStateException.class, service::checkKey);
+            assertTrue(exception.getMessage().startsWith("SECRET_KEY has to be"));
+            assertNull(exception.getCause());
+        }
+    }
+
+    @Test
+    void startsWithAGoodKey() {
+        jwtService.checkKey();
     }
 }

@@ -22,7 +22,10 @@ import tech.artadevs.finances.services.SessionService.State;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.io.DecodingException;
 import io.jsonwebtoken.security.Keys;
+import io.jsonwebtoken.security.WeakKeyException;
+import jakarta.annotation.PostConstruct;
 
 @Service
 public class JwtService {
@@ -42,6 +45,18 @@ public class JwtService {
 
     public JwtService(SessionService sessions) {
         this.sessions = sessions;
+    }
+
+    /** Without a good key the application doesn't start, instead of failing when somebody logs in */
+    @PostConstruct
+    void checkKey() {
+        try {
+            getSignInKey();
+        } catch (DecodingException | WeakKeyException exception) {
+            // Without the cause, which could show a part of the key in the log
+            throw new IllegalStateException(
+                    "SECRET_KEY has to be 32 random bytes or more. Create one with: openssl rand -hex 32");
+        }
     }
 
     public String extractUsername(String token) {
