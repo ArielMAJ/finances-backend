@@ -36,7 +36,7 @@ COPY --from=builder /build/extracted/application/ ./
 
 # Starts the application once, without a database, and saves the classes that it loads. With them ready, the container
 # starts in a fraction of the time. The settings below only exist while this runs.
-RUN SECRET_KEY=only-for-the-build CORS_ALLOWED_ORIGINS=http://localhost \
+RUN SECRET_KEY="$(head -c 32 /dev/urandom | base64)" CORS_ALLOWED_ORIGINS=http://localhost \
     java -XX:AOTCacheOutput=application.aot -XX:+UseSerialGC \
         -Dspring.context.exit=onRefresh \
         -Dspring.jpa.hibernate.ddl-auto=none \
