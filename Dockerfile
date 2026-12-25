@@ -36,7 +36,7 @@ COPY --from=builder /build/extracted/application/ ./
 
 # Starts the application once, without a database, and saves the classes that it loads. With them ready, the container
 # starts in a fraction of the time. The settings below only exist while this runs.
-RUN SECRET_KEY=only-for-the-build CORS_ALLOWED_ORIGINS=http://localhost \
+RUN SECRET_KEY="$(head -c 32 /dev/urandom | base64)" CORS_ALLOWED_ORIGINS=http://localhost \
     java -XX:AOTCacheOutput=application.aot -XX:+UseSerialGC \
         -Dspring.context.exit=onRefresh \
         -Dspring.jpa.hibernate.ddl-auto=none \
@@ -52,5 +52,6 @@ EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s CMD wget -qO- "http://127.0.0.1:$PORT/health" || exit 1
 
+# The saved classes bring objects that have to fit in the memory that Java starts with, or it doesn't start at all.
 # More options can go in the JAVA_TOOL_OPTIONS variable
-ENTRYPOINT ["java", "-XX:AOTCache=application.aot", "-XX:+UseSerialGC", "-XX:MaxRAMPercentage=70", "-XX:+ExitOnOutOfMemoryError", "-jar", "application.jar"]
+ENTRYPOINT ["java", "-XX:AOTCache=application.aot", "-XX:+UseSerialGC", "-XX:InitialRAMPercentage=25", "-XX:MaxRAMPercentage=70", "-XX:+ExitOnOutOfMemoryError", "-jar", "application.jar"]

@@ -28,6 +28,9 @@ public class UserService {
     @Autowired
     private AuthenticationService authenticationService;
 
+    @Autowired
+    private SessionService sessionService;
+
     public ValueAlreadyInUseResponseDto checkEmail(String email) {
         return new ValueAlreadyInUseResponseDto().setAlreadyInUse(userRepository.existsByEmailIgnoreCase(email));
     }
@@ -111,6 +114,7 @@ public class UserService {
         currentUser.setDeletedAt(new Date());
         currentUser.setEnabled(false);
         userRepository.save(currentUser);
+        sessionService.endAll(currentUser.getId());
         logger.info("User {} deleted the account", currentUser.getId());
     }
 }

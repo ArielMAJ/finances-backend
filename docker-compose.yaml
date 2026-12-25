@@ -9,7 +9,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_CREATE_DROP: ${POSTGRES_CREATE_DROP}
       SECRET_KEY: ${SECRET_KEY}
-      JWT_EXPIRATION_TIME: ${JWT_EXPIRATION_TIME}
+      JWT_EXPIRATION_TIME: ${JWT_EXPIRATION_TIME:-28800000}
+      SESSION_IDLE_TIME: ${SESSION_IDLE_TIME:-30m}
+      REDIS_URL: redis://redis:6379
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED}
       LIMIT_REQUESTS_PER_MINUTE: ${LIMIT_REQUESTS_PER_MINUTE:-300}
@@ -20,6 +22,8 @@ services:
     depends_on:
       database:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp
@@ -27,6 +31,20 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+  # The logins and the counts of attempts. Without a disk: after a restart, everyone logs in again
+  redis:
+    image: redis:8-alpine
+    restart: always
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb"]
+    # Only this computer can reach it
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   database:
     image: postgres:16

@@ -2,6 +2,7 @@ package tech.artadevs.finances.configs;
 
 import java.io.IOException;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,10 +18,15 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import tech.artadevs.finances.models.User;
 import tech.artadevs.finances.services.JwtService;
+import tech.artadevs.finances.services.SessionService.State;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    /** Marks the request of a login that another one ended, so that the answer can say it */
+    static final String REPLACED = JwtAuthenticationFilter.class.getName() + ".replaced";
 
     private static final String BEARER = "Bearer ";
 
@@ -52,7 +58,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
         } else {
-            SessionCookie.read(request).ifPresent(token -> authenticateWithCookie(request, token));
+            try {
+                SessionCookie.read(request).ifPresent(token -> authenticateWithCookie(request, token));
+            } catch (DataAccessException exception) {
+                // Without knowing if the login still works, nobody gets in
+                handlerExceptionResolver.resolveException(request, response, null, exception);
+                return;
+            }
         }
 
         filterChain.doFilter(request, response);
@@ -74,8 +86,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
         // A token outlives the account, so a deleted or disabled one is refused here
-        if (!userDetails.isEnabled() || !jwtService.isTokenValid(jwt, userDetails))
+        if (!userDetails.isEnabled())
             return;
+        State state = jwtService.use(jwt, (User) userDetails);
+        if (state != State.ACTIVE) {
+            if (state == State.REPLACED)
+                request.setAttribute(REPLACED, true);
+            return;
+        }
 
         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                 userDetails,

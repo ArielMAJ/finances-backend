@@ -1,10 +1,12 @@
 name: Release
 
-# What gets to dev goes through CI, and then into a pull request to main with the next version
+# What gets to dev goes through CI. The pull request to main, with the next version, is opened when someone
+# runs this by hand on dev, so that a release gathers many changes
 on:
   push:
     branches:
       - dev
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +21,7 @@ jobs:
   release-pr:
     name: Open the release PR
     needs: ci
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

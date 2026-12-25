@@ -8,7 +8,7 @@ NETWORK=smoke-test
 URL=http://localhost:18080
 
 cleanup() {
-  docker rm -f smoke-api smoke-db >/dev/null 2>&1 || true
+  docker rm -f smoke-api smoke-db smoke-redis >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -17,6 +17,7 @@ cleanup
 docker network create "$NETWORK" >/dev/null
 docker run -d --name smoke-db --network "$NETWORK" \
   -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=finances postgres:16-alpine >/dev/null
+docker run -d --name smoke-redis --network "$NETWORK" redis:8-alpine >/dev/null
 until docker exec smoke-db pg_isready -q -h 127.0.0.1 -U postgres; do sleep 0.5; done
 
 # The size of the free plan of the host. Any extra argument goes to Java
@@ -24,7 +25,7 @@ start() {
   docker rm -f smoke-api >/dev/null 2>&1 || true
   docker run -d --name smoke-api --network "$NETWORK" -p 18080:10000 \
     --memory 512m --cpus 0.5 --read-only --tmpfs /tmp \
-    -e PORT=10000 -e POSTGRES_HOST=smoke-db -e POSTGRES_PASSWORD=smoke -e POSTGRES_DATABASE=finances \
+    -e PORT=10000 -e REDIS_URL=redis://smoke-redis:6379 -e POSTGRES_HOST=smoke-db -e POSTGRES_PASSWORD=smoke -e POSTGRES_DATABASE=finances \
     -e POSTGRES_CREATE_DROP=update -e CORS_ALLOWED_ORIGINS=http://localhost:4200 \
     -e SECRET_KEY="$(openssl rand -hex 32)" -e JAVA_TOOL_OPTIONS="${1:-}" "$IMAGE" >/dev/null
 
